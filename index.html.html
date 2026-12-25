@@ -96,12 +96,6 @@ footer{text-align:center;color:#8290a0;padding:30px 15px;font-size:13px}
     <h3>Indexing Fee: ₦360,000</h3>
     <div class="notice">Loading payment option. Do not transfer money to personal accounts.</div>
   </div>
-  <div class="card">
-    <h2>Approval Processing Fee: ₦5,000</h2>
-    <p class="muted">This pays for review of your record by the portal administrator. It does not guarantee approval and is not an official regulatory fee. Enter your matriculation number above first.</p>
-    <button type="button" id="approvalBtn">Pay ₦5,000 with Paystack</button>
-    <p id="approvalMessage" class="muted" role="status"></p>
-  </div>
 </section>
 
 <section id="adminPanel" class="hidden">
@@ -148,10 +142,6 @@ footer{text-align:center;color:#8290a0;padding:30px 15px;font-size:13px}
   <div class="card">
     <h2>Payment Records</h2>
     <p class="muted">Loading payments...</p>
-  </div>
-  <div class="card">
-    <h2>Approval Fee Payments (₦5,000)</h2>
-    <div id="approvalList" class="record" style="white-space:pre-line">None yet.</div>
   </div>
 </section>
 </main>
@@ -446,7 +436,78 @@ db.auth.getSession().then(({data,error}) => {
 });
 })();
 </script>
-<script src="payments.js"></script>
-<script src="approval.js"></script>
+<script>
+(() => {
+'use strict';
+const db = window.supabase.createClient(
+  'https://trguwbxlrjbsjfkhsggf.supabase.co',
+  'sb_publishable_xtGIiyp7z-rbZCrd5ObX8g_BUSCbFYM');
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+// Public key (reference only; payments use the secret key stored in Supabase)
+const PAYSTACK_PUBLIC_KEY = 'pk_live_748bbde87f8ff367f56c674bc23b19d4eb422f36';
+const EXAM_DATE = 'Sunday, 20 June 2027';
+const FEES = {verification:['Verification fee',160000], exam:['Exam fee',200000]};
+
+$('candidatePanel').querySelector('.card:nth-child(2) .notice').outerHTML = `
+  <p>Exam date: <strong>${EXAM_DATE}</strong></p>
+  <div class="row">${Object.entries(FEES).map(([k,[n,a]]) =>
+    `<button type="button" data-fee="${k}">Pay ${n}: ₦${a.toLocaleString()}</button>`).join('')}</div>
+  <p class="muted">Enter your matriculation number above first. Never transfer money to personal accounts.</p>
+  <p id="payMessage" class="muted" role="status"></p>
+  <div id="ticket"></div>`;
+const list = $('adminPanel').querySelector('.card:last-child .muted');
+const buttons = [...document.querySelectorAll('[data-fee]')];
+const msg = t => { $('payMessage').textContent = t; };
+
+let returned = new URLSearchParams(location.search).get('reference');
+if(returned) history.replaceState(null,'',location.pathname);
+
+async function call(body){
+  const {data,error} = await db.functions.invoke('fees',{body});
+  if(!error) return data;
+  const d = await error.context?.json?.().catch(() => null);
+  throw new Error(d?.error || 'Request failed. Try again.');
+}
+
+async function refresh(session){
+  msg(''); $('ticket').innerHTML = '';
+  buttons.forEach(b => b.disabled = false);
+  if(!session) return;
+  let note = '';
+  if(returned){
+    try{ await call({reference:returned}); returned = null; note = 'Payment confirmed.'; }
+    catch(e){ note = e.message + ' If you were debited, do not pay again.'; }
+  }
+  const [a,b] = await Promise.all([
+    db.from('fee_payments').select('*'),
+    db.from('payments').select('reference,matriculation_number,user_id,paid_at')
+  ]);
+  if(a.error){ msg(a.error.message); list.textContent = a.error.message; return; }
+  const all = [...a.data, ...(b.data || []).map(p => ({...p, fee:'full', amount:360000}))];
+  list.style.whiteSpace = 'pre-line';
+  list.textContent = all.map(p =>
+    `${p.matriculation_number}: ${p.fee}, ₦${p.amount.toLocaleString()}, ${p.reference}, ${new Date(p.paid_at).toLocaleString()}`
+  ).join('\n') || 'No payments yet.';
+  const mine = all.filter(p => p.user_id === session.user.id);
+  buttons.forEach(btn => btn.disabled = mine.some(p => p.fee === btn.dataset.fee || p.fee === 'full'));
+  msg(note);
+  if(mine.length){
+    $('ticket').innerHTML = `<div class="record"><strong>INDEXING payment receipt</strong><br>` +
+      mine.map(p => `${esc(p.fee)} fee: ₦${p.amount.toLocaleString()}<br>Reference: ${esc(p.reference)}<br>Matriculation number: ${esc(p.matriculation_number)}<br>`).join('') +
+      `Exam date: <strong>${EXAM_DATE}</strong><br><small>Issued by INDEXING, an independent portal, as proof of payment. It is not an official examination admission slip.</small></div>`;
+  }
+}
+db.auth.onAuthStateChange((_e,s) => setTimeout(() => refresh(s), 0));
+
+buttons.forEach(btn => btn.onclick = async () => {
+  const matric = $('matric').value.trim();
+  if(!matric) return msg('Enter your matriculation number first.');
+  btn.disabled = true;
+  try{ location.href = (await call({fee:btn.dataset.fee, matriculation_number:matric, callback:location.origin + location.pathname})).url; }
+  catch(e){ msg(e.message); btn.disabled = false; }
+});
+})();
+</script>
 </body>
 </html>
