@@ -96,6 +96,12 @@ footer{text-align:center;color:#8290a0;padding:30px 15px;font-size:13px}
     <h3>Indexing Fee: ₦360,000</h3>
     <div class="notice">Loading payment option. Do not transfer money to personal accounts.</div>
   </div>
+  <div class="card">
+    <h2>Approval Processing Fee: ₦5,000</h2>
+    <p class="muted">This pays for review of your record by the portal administrator. It does not guarantee approval and is not an official regulatory fee. Enter your matriculation number above first.</p>
+    <button type="button" id="approvalBtn">Pay ₦5,000 with Paystack</button>
+    <p id="approvalMessage" class="muted" role="status"></p>
+  </div>
 </section>
 
 <section id="adminPanel" class="hidden">
@@ -142,6 +148,10 @@ footer{text-align:center;color:#8290a0;padding:30px 15px;font-size:13px}
   <div class="card">
     <h2>Payment Records</h2>
     <p class="muted">Loading payments...</p>
+  </div>
+  <div class="card">
+    <h2>Approval Fee Payments (₦5,000)</h2>
+    <div id="approvalList" class="record" style="white-space:pre-line">None yet.</div>
   </div>
 </section>
 </main>
@@ -437,5 +447,6 @@ db.auth.getSession().then(({data,error}) => {
 })();
 </script>
 <script src="payments.js"></script>
+<script src="approval.js"></script>
 </body>
 </html>
